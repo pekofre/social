@@ -7,6 +7,10 @@ The artboard is built exactly like render.py builds it (theme, {{holes}}, /_blob
 motion.css is added. Every CSS animation is paused and stepped to each frame's time, so the video is
 deterministic (no dropped frames). Also writes <out>.poster.png: the last frame, all elements in.
 Needs ffmpeg on PATH.
+
+Encoding: constant 8 Mbps H.264, keyframe every 2s, plus a silent AAC track. Flat motion graphics
+at CRF come out around 250 kbps, and Facebook re-encodes such low-bitrate uploads into a blurry
+rendition; a high, steady bitrate keeps the platform copies sharp (~15MB for 15s).
 """
 import asyncio
 import os
@@ -54,7 +58,10 @@ async def main():
         shutil.copy(os.path.join(frames, last), out.rsplit(".", 1)[0] + ".poster.png")
         subprocess.run(
             ["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(fps), "-i", os.path.join(frames, "f%04d.png"),
-             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "slow", "-crf", "18", "-movflags", "+faststart", out],
+             "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-shortest", "-map", "0:v", "-map", "1:a",
+             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "slow", "-profile:v", "high",
+             "-b:v", "8M", "-minrate", "8M", "-maxrate", "8M", "-bufsize", "8M", "-x264-params", "nal-hrd=cbr",
+             "-g", str(fps * 2), "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", out],
             check=True,
         )
     finally:
